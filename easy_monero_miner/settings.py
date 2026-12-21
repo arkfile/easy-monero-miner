@@ -21,7 +21,7 @@ class Settings:
     duty_enabled: bool = False
     duty_min: int = 40
     duty_max: int = 60
-    tls: bool = False
+    tls: bool = True
 
     def validate(self, cpu_count: int | None = None) -> "Settings":
         self.pool_url = normalize_pool_url(self.pool_url)

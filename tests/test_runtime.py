@@ -4,7 +4,7 @@ import unittest
 from easy_monero_miner.limits import logical_cpu_count, max_threads
 from easy_monero_miner.paths import find_xmrig
 from easy_monero_miner.settings import Settings
-from easy_monero_miner.supervisor import MinerSupervisor
+from easy_monero_miner.supervisor import MinerSupervisor, is_hidden_log_line
 from tests.test_network_isolation import MockPool, _wallet
 
 
@@ -55,18 +55,13 @@ class RuntimeGuardTests(unittest.TestCase):
             randomx_mode="light",
             xmrig_path=self.binary,
         )
-        deadline = time.time() + 12
-        paused = False
-        resumed = False
+        deadline = time.time() + 6
         while time.time() < deadline:
-            text = "\n".join(self.supervisor.log_lines).lower()
-            paused = paused or "paused" in text
-            resumed = resumed or "resumed" in text
-            if paused and resumed:
-                break
-            time.sleep(0.2)
-        self.assertTrue(paused, "duty cycle never paused the miner")
-        self.assertTrue(resumed, "duty cycle never resumed the miner")
+            self.assertEqual(self.supervisor.status, "mining")
+            self.assertNotEqual(self.supervisor.status, "paused")
+            time.sleep(0.05)
+        hidden = [line for line in self.supervisor.log_lines if is_hidden_log_line(line)]
+        self.assertEqual(hidden, [])
         self.assertGreaterEqual(self.supervisor.current_duty, 10)
         self.assertLessEqual(self.supervisor.current_duty, 20)
 

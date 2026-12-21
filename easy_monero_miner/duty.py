@@ -3,8 +3,17 @@
 from __future__ import annotations
 
 import math
+import random
 
 from .limits import validate_duty_range
+
+PERIOD_MIN_MS = 250
+PERIOD_MAX_MS = 500
+
+
+def random_period_ms() -> int:
+    """Pick a duty-cycle length so the on/off rhythm is not a fixed tick."""
+    return random.randint(PERIOD_MIN_MS, PERIOD_MAX_MS)
 
 
 class DutyCycle:
@@ -23,8 +32,10 @@ class DutyCycle:
         span = self.maximum - self.minimum
         return int(round(self.minimum + span * wave))
 
-    def slice_plan(self, period_ms: int = 1000) -> tuple[int, int, int]:
+    def slice_plan(self, period_ms: int | None = None) -> tuple[int, int, int]:
         """Return (target_percent, mine_ms, pause_ms) for one duty period."""
+        if period_ms is None:
+            period_ms = random_period_ms()
         target = self.next_target()
         if not self.enabled or target >= 100:
             return 100, period_ms, 0

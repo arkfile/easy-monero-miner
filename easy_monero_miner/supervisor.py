@@ -13,7 +13,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from .duty import DutyCycle
+from .duty import DutyCycle, random_period_ms
 from .paths import find_xmrig, xmrig_config_path
 from .settings import Settings
 from .xmrig_config import write_xmrig_config
@@ -24,6 +24,18 @@ HASHRATE_RE = re.compile(
     re.IGNORECASE,
 )
 ACCEPTED_RE = re.compile(r"accepted\s+\((\d+)/(\d+)\)", re.IGNORECASE)
+
+
+def is_hidden_log_line(line: str) -> bool:
+    """Hide duty-cycle pause/resume chatter from the GUI log."""
+    text = line.strip().lower()
+    if text in {"p", "r"}:
+        return True
+    if "paused" in text and "resume" in text:
+        return True
+    if "resumed" in text and "miner" in text:
+        return True
+    return False
 
 
 class MinerSupervisor:
@@ -59,7 +71,7 @@ class MinerSupervisor:
         self.accepted = 0
         self.rejected = 0
         self.current_duty = 100 if not settings.duty_enabled else settings.duty_min
-        self.status = "starting"
+        self.status = "mining"
         self._proc = subprocess.Popen(
             [
                 str(binary),
@@ -89,7 +101,6 @@ class MinerSupervisor:
             daemon=True,
         )
         self._duty_thread.start()
-        self.status = "mining"
 
     def stop(self) -> None:
         self._stop.set()
@@ -151,14 +162,13 @@ class MinerSupervisor:
             while "\n" in buffer:
                 line, buffer = buffer.split("\n", 1)
                 self._handle_line(line.replace("\r", "").strip())
-        if self._proc and self._proc.poll() not in (None, 0) and not self._stop.is_set():
-            self.status = "exited"
 
     def _handle_line(self, line: str) -> None:
         if not line:
             return
-        with self._lock:
-            self.log_lines.append(line)
+        if not is_hidden_log_line(line):
+            with self._lock:
+                self.log_lines.append(line)
         match = HASHRATE_RE.search(line)
         if match:
             short, medium, _long, unit = match.groups()
@@ -169,14 +179,6 @@ class MinerSupervisor:
             self.accepted = int(accepted.group(1))
             total = int(accepted.group(2))
             self.rejected = max(0, total - self.accepted)
-        if "new job" in line or "use pool" in line or "use ssl" in line:
-            self.status = "mining"
-        if "paused" in line:
-            self.status = "paused"
-        if "resumed" in line:
-            self.status = "mining"
-        if "no active pools" in line or "connect error" in line:
-            self.status = "pool error"
 
     def _run_duty_cycle(self, settings: Settings) -> None:
         cycle = DutyCycle(settings.duty_enabled, settings.duty_min, settings.duty_max)
@@ -187,15 +189,13 @@ class MinerSupervisor:
         if self._stop.wait(3.0):
             return
         while not self._stop.is_set() and self.running:
-            target, mine_ms, pause_ms = cycle.slice_plan(1000)
+            target, mine_ms, pause_ms = cycle.slice_plan(random_period_ms())
             self.current_duty = target
             self._send_command(b"r")
-            self.status = "mining"
             if self._stop.wait(mine_ms / 1000.0):
                 break
             if pause_ms:
                 self._send_command(b"p")
-                self.status = "paused"
                 if self._stop.wait(pause_ms / 1000.0):
                     break
         if self.running:

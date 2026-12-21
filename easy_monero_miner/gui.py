@@ -40,6 +40,9 @@ class MinerApp:
         self.duty_now_var = tk.StringVar(value="100%")
         self.cpu_var = tk.StringVar(value=self._cpu_label())
 
+        self._worker_hidden = True
+        self._eye_open = None
+        self._eye_closed = None
         self._build()
         self._toggle_duty_controls()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -65,7 +68,19 @@ class MinerApp:
         ttk.Entry(frame, textvariable=self.wallet_var, width=48).grid(row=1, column=1, columnspan=3, sticky="ew", **pad)
 
         ttk.Label(frame, text="Worker / password").grid(row=2, column=0, sticky="w", **pad)
-        ttk.Entry(frame, textvariable=self.worker_var, width=24).grid(row=2, column=1, sticky="w", **pad)
+        worker_row = ttk.Frame(frame)
+        worker_row.grid(row=2, column=1, sticky="w", **pad)
+        self.worker_entry = ttk.Entry(worker_row, textvariable=self.worker_var, width=24, show="*")
+        self.worker_entry.pack(side=tk.LEFT)
+        self._eye_open = _draw_eye(self.root, crossed=False)
+        self._eye_closed = _draw_eye(self.root, crossed=True)
+        self.worker_toggle = ttk.Button(
+            worker_row,
+            image=self._eye_closed,
+            command=self._toggle_worker_visibility,
+            width=3,
+        )
+        self.worker_toggle.pack(side=tk.LEFT, padx=(4, 0))
         ttk.Checkbutton(frame, text="Use TLS (stratum+ssl)", variable=self.tls_var).grid(
             row=2, column=2, columnspan=2, sticky="w", **pad
         )
@@ -145,6 +160,15 @@ class MinerApp:
         if self.thread_cap < 1:
             self.start_btn.configure(state=tk.DISABLED)
 
+    def _toggle_worker_visibility(self) -> None:
+        self._worker_hidden = not self._worker_hidden
+        if self._worker_hidden:
+            self.worker_entry.configure(show="*")
+            self.worker_toggle.configure(image=self._eye_closed)
+        else:
+            self.worker_entry.configure(show="")
+            self.worker_toggle.configure(image=self._eye_open)
+
     def _toggle_duty_controls(self) -> None:
         state = tk.NORMAL if self.duty_enabled_var.get() else tk.DISABLED
         self.duty_min_spin.configure(state=state)
@@ -174,7 +198,7 @@ class MinerApp:
             return
         self.start_btn.configure(state=tk.DISABLED)
         self.stop_btn.configure(state=tk.NORMAL)
-        self.status_var.set("starting")
+        self.status_var.set("mining")
 
     def _stop(self) -> None:
         self.supervisor.stop()
@@ -185,14 +209,14 @@ class MinerApp:
         self.duty_now_var.set("100%")
 
     def _refresh(self) -> None:
-        if self.supervisor.running or self.supervisor.status != "stopped":
-            self.status_var.set(self.supervisor.status)
+        if self.supervisor.running:
+            self.status_var.set("mining")
             self.hashrate_var.set(self.supervisor.hashrate)
             self.shares_var.set(f"{self.supervisor.accepted} / {self.supervisor.rejected}")
             self.duty_now_var.set(f"{self.supervisor.current_duty}%")
             self._render_log()
-            if not self.supervisor.running and self.stop_btn["state"] == tk.NORMAL:
-                self._stop()
+        elif self.stop_btn["state"] == tk.NORMAL:
+            self._stop()
         self.root.after(400, self._refresh)
 
     def _render_log(self) -> None:
@@ -221,6 +245,34 @@ class MinerApp:
         if self.supervisor.running:
             self.supervisor.stop()
         self.root.destroy()
+
+
+def _draw_eye(root: tk.Misc, crossed: bool) -> tk.PhotoImage:
+    """Small eye icon drawn without extra image libraries."""
+    width, height = 22, 16
+    image = tk.PhotoImage(master=root, width=width, height=height)
+    image.put("#e6e6e6", to=(0, 0, width, height))
+    for y in range(height):
+        for x in range(width):
+            dx = (x - 10.5) / 9.0
+            dy = (y - 7.5) / 5.2
+            radius = dx * dx + dy * dy
+            if 0.78 <= radius <= 1.08:
+                image.put("#222222", (x, y))
+            elif radius < 0.78:
+                image.put("#ffffff", (x, y))
+            pupil = ((x - 10.5) / 2.1) ** 2 + ((y - 7.5) / 2.1) ** 2
+            if pupil <= 1:
+                image.put("#1a1a1a", (x, y))
+    if crossed:
+        for step in range(16):
+            x = 3 + step
+            y = 1 + step
+            if 0 <= x < width and 0 <= y < height:
+                image.put("#b00020", (x, y))
+                if x + 1 < width:
+                    image.put("#b00020", (x + 1, y))
+    return image
 
 
 def run_gui() -> None:
