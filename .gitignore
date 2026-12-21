@@ -8,3 +8,4 @@ vendor/xmrig/scripts/build/
 vendor/xmrig/scripts/deps/
 dist/
 *.AppImage
+!releases/*.AppImage

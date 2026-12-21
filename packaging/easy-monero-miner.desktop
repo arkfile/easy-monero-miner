@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Easy Monero Miner
+Comment=Monero pool miner with a half-CPU cap
+Exec=easy-monero-miner
+Icon=easy-monero-miner
+Categories=Utility;
+Terminal=false
+StartupNotify=true

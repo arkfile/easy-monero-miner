@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+
+HERE="$(dirname "$(readlink -f "$0")")"
+export APPDIR="${APPDIR:-$HERE}"
+export PYTHONHOME="$APPDIR/usr"
+export PYTHONPATH="$APPDIR/usr/lib/easy-monero-miner${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONNOUSERSITE=1
+export TCL_LIBRARY="$APPDIR/usr/share/tcltk/tcl8.6"
+export TK_LIBRARY="$APPDIR/usr/share/tcltk/tk8.6"
+export LD_LIBRARY_PATH="$APPDIR/usr/lib:$APPDIR/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export EASY_MONERO_MINER_XMRIG="$APPDIR/usr/bin/xmrig"
+
+exec "$APPDIR/usr/bin/python3" -m easy_monero_miner "$@"

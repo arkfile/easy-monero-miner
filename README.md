@@ -24,19 +24,37 @@ The miner is a modified copy of XMRig 6.27.0 with developer donations removed. S
 ## Requirements
 
 - x86_64 Linux
-- Python 3 with tkinter (`python3-tk` on Debian/Ubuntu, `python3-tkinter` on RHEL/Fedora)
+- For a source run: Python 3 with tkinter (`python3-tk` on Debian/Ubuntu, `python3-tkinter` on RHEL/Fedora)
 - At least 2 logical CPUs
 - About 256 MB RAM for RandomX light mode, or about 2.5 GB for fast mode
 
-## Build the miner
+## Build the AppImage
 
 ```bash
 ./scripts/build-xmrig.sh
 ```
 
-The script builds inside Debian 12 when Podman is available, then checks that the binary contains no XMRig donation hosts or donation wallet.
+The script builds the patched miner inside Debian 12 when Podman is available, checks that the binary contains no XMRig donation hosts or donation wallet, then writes:
+
+- `releases/EasyMoneroMiner-0.1.0-x86_64.AppImage`
+- `releases/SHA256SUMS`
 
 ## Run
+
+From a release AppImage:
+
+```bash
+chmod +x releases/EasyMoneroMiner-0.1.0-x86_64.AppImage
+./releases/EasyMoneroMiner-0.1.0-x86_64.AppImage
+```
+
+If the system has no FUSE support:
+
+```bash
+./releases/EasyMoneroMiner-0.1.0-x86_64.AppImage --appimage-extract-and-run
+```
+
+From a source checkout:
 
 ```bash
 python3 -m easy_monero_miner

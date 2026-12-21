@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
-# Build the patched, donation-free XMRig binary.
-# Prefer a Debian 12 container so the result can run on recent Debian and
-# RHEL-family systems with an older glibc than the build host.
+# Build the patched miner, package an x86_64 Linux AppImage into releases/,
+# and refresh releases/SHA256SUMS.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/vendor/xmrig"
 OUT="$ROOT/bin/xmrig"
+RELEASES="$ROOT/releases"
 IMAGE="${EASY_MONERO_MINER_BUILD_IMAGE:-docker.io/library/debian:12}"
+VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/easy_monero_miner/__init__.py")"
+APPIMAGE_NAME="EasyMoneroMiner-${VERSION}-x86_64.AppImage"
+APPIMAGE_PATH="$RELEASES/$APPIMAGE_NAME"
+TOOL_DIR="$ROOT/dist/tools"
+APPIMAGETOOL="$TOOL_DIR/appimagetool-x86_64.AppImage"
+APPIMAGETOOL_URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
 
 verify_binary() {
   local binary="$1"
@@ -37,7 +43,115 @@ build_in_tree() {
   make -j"$(nproc)"
 }
 
-mkdir -p "$ROOT/bin"
+download_appimagetool() {
+  mkdir -p "$TOOL_DIR"
+  if [[ ! -x "$APPIMAGETOOL" ]]; then
+    echo "downloading appimagetool"
+    if command -v curl >/dev/null 2>&1; then
+      curl -L --fail -o "$APPIMAGETOOL" "$APPIMAGETOOL_URL"
+    else
+      wget -O "$APPIMAGETOOL" "$APPIMAGETOOL_URL"
+    fi
+    chmod +x "$APPIMAGETOOL"
+  fi
+}
+
+write_sha256sums() {
+  mkdir -p "$RELEASES"
+  (
+    cd "$RELEASES"
+    sha256sum "$APPIMAGE_NAME" > SHA256SUMS
+  )
+  echo "updated $RELEASES/SHA256SUMS"
+  cat "$RELEASES/SHA256SUMS"
+}
+
+build_appimage() {
+  if [[ "$(uname -m)" != "x86_64" ]]; then
+    echo "AppImage packaging currently supports x86_64 Linux only" >&2
+    exit 1
+  fi
+  if ! command -v podman >/dev/null 2>&1; then
+    echo "podman is required to assemble the portable AppImage" >&2
+    exit 1
+  fi
+
+  download_appimagetool
+  mkdir -p "$RELEASES" "$ROOT/dist"
+  local appdir="$ROOT/dist/AppDir"
+  rm -rf "$appdir"
+  mkdir -p "$appdir"
+
+  echo "assembling AppDir in $IMAGE"
+  podman run --rm \
+    -v "$ROOT:/src:Z" \
+    -w /src \
+    "$IMAGE" \
+    bash -lc '
+      set -euo pipefail
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update
+      apt-get install -y --no-install-recommends \
+        python3 python3-tk tk tcl ca-certificates binutils file
+
+      APPDIR=/src/dist/AppDir
+      rm -rf "$APPDIR"
+      mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/lib" "$APPDIR/usr/share/tcltk"
+
+      PYVER="$(python3 -c "import sys; print(f\"{sys.version_info.major}.{sys.version_info.minor}\")")"
+      install -m 0755 /src/bin/xmrig "$APPDIR/usr/bin/xmrig"
+      install -m 0755 /usr/bin/python${PYVER} "$APPDIR/usr/bin/python3"
+      cp -a /usr/lib/python${PYVER} "$APPDIR/usr/lib/"
+      rm -rf "$APPDIR/usr/lib/python${PYVER}/test" "$APPDIR/usr/lib/python${PYVER}/tkinter/test"
+      mkdir -p "$APPDIR/usr/lib/easy-monero-miner"
+      cp -a /src/easy_monero_miner "$APPDIR/usr/lib/easy-monero-miner/"
+      find "$APPDIR/usr/lib/easy-monero-miner" -type d -name __pycache__ -prune -exec rm -rf {} +
+      cp -a /usr/share/tcltk/tcl8.6 /usr/share/tcltk/tk8.6 "$APPDIR/usr/share/tcltk/"
+      if [[ -d /usr/share/tcltk/blt2.5 ]]; then
+        cp -a /usr/share/tcltk/blt2.5 "$APPDIR/usr/share/tcltk/"
+      fi
+
+      copy_deps() {
+        local target="$1"
+        [[ -e "$target" ]] || return 0
+        ldd "$target" 2>/dev/null | awk "/=> \\// {print \$3} /^\\// {print \$1}" | while read -r lib; do
+          [[ -f "$lib" ]] || continue
+          case "$(basename "$lib")" in
+            linux-vdso.so.1|ld-linux-x86-64.so.2|libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|libresolv.so.2|libutil.so.1|libanl.so.1|libBrokenLocale.so.1)
+              continue
+              ;;
+          esac
+          local dest="$APPDIR/usr/lib/$(basename "$lib")"
+          if [[ ! -e "$dest" ]]; then
+            cp -a "$lib" "$dest"
+            copy_deps "$lib"
+          fi
+        done
+      }
+
+      copy_deps "$APPDIR/usr/bin/python3"
+      copy_deps "$APPDIR/usr/bin/xmrig"
+      copy_deps "$APPDIR/usr/lib/python${PYVER}/lib-dynload/_tkinter.cpython-${PYVER//./}-x86_64-linux-gnu.so"
+      find "$APPDIR/usr/lib/python${PYVER}/lib-dynload" -name "*.so" -print0 | while IFS= read -r -d "" so; do
+        copy_deps "$so"
+      done
+      if [[ -f /usr/lib/x86_64-linux-gnu/libpython${PYVER}.so.1.0 ]]; then
+        cp -a /usr/lib/x86_64-linux-gnu/libpython${PYVER}.so* "$APPDIR/usr/lib/"
+      fi
+
+      install -m 0755 /src/packaging/AppRun "$APPDIR/AppRun"
+      install -m 0644 /src/packaging/easy-monero-miner.desktop "$APPDIR/easy-monero-miner.desktop"
+      python3 /src/packaging/make_icon.py "$APPDIR/easy-monero-miner.png"
+      ln -sfn easy-monero-miner.png "$APPDIR/.DirIcon"
+    '
+
+  echo "creating $APPIMAGE_PATH"
+  rm -f "$APPIMAGE_PATH"
+  ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$ROOT/dist/AppDir" "$APPIMAGE_PATH"
+  chmod +x "$APPIMAGE_PATH"
+}
+
+mkdir -p "$ROOT/bin" "$RELEASES"
 
 if command -v podman >/dev/null 2>&1; then
   echo "building patched XMRig in $IMAGE"
@@ -77,3 +191,7 @@ fi
 verify_binary "$OUT"
 file "$OUT"
 echo "wrote $OUT"
+
+build_appimage
+write_sha256sums
+echo "wrote $APPIMAGE_PATH"

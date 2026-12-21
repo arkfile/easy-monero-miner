@@ -33,10 +33,14 @@ def find_xmrig() -> Path:
     candidates = []
     if env:
         candidates.append(Path(env))
+    appdir = os.environ.get("APPDIR")
+    if appdir:
+        candidates.append(Path(appdir) / "usr" / "bin" / "xmrig")
     root = project_root()
     candidates.extend(
         [
             root / "bin" / "xmrig",
+            root / "usr" / "bin" / "xmrig",
             root / "vendor" / "xmrig" / "build" / "xmrig",
             Path("/usr/local/bin/xmrig"),
         ]
