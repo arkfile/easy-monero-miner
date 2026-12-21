@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+bin/xmrig
+vendor/xmrig/build/
+vendor/xmrig/scripts/build/
+vendor/xmrig/scripts/deps/
+dist/
+*.AppImage

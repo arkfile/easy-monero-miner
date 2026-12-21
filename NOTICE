@@ -1,0 +1,39 @@
+Easy Monero Miner
+Copyright (c) 2026 Arkfile
+
+This project is licensed under the GNU General Public License version 3
+or (at your option) any later version. See LICENSE.
+
+## XMRig
+
+This repository vendors a modified copy of XMRig:
+
+- Upstream: https://github.com/xmrig/xmrig
+- Version: 6.27.0
+- Commit: be97bc8f864fdd94b1c336c8ee62136578f0b080
+- License: GPL-3.0-or-later
+- Copyright: XMRig and SChernykh, and other contributors named in the source files
+
+Arkfile modified that copy on 2026-12-21 to remove developer donations.
+See vendor/xmrig/MODIFICATIONS.md.
+
+This is not official XMRig. Do not report problems in this patched miner
+to the upstream XMRig authors as if they came from an unmodified release.
+
+## Other licenses inside the vendored XMRig tree
+
+XMRig includes third-party code under additional licenses, including:
+
+- RandomX: BSD-3-Clause (tevador, The Monero Project, SChernykh, XMRig)
+- Argon2, llhttp, fmt, and other files: MIT/Expat
+- base32: Apache-2.0
+- CryptoNight/Monero bits: BSD-3-Clause
+- Some Blake2 and SHA-3 files: CC0 or public domain
+
+Keep the file-level copyright and license notices in vendor/xmrig/.
+
+## GUI and supervisor
+
+The Python GUI and supervisor in easy_monero_miner/ were written for this
+project and are licensed under GPL-3.0-or-later together with the rest of
+this repository.
