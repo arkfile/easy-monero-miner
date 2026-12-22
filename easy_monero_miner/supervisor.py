@@ -72,6 +72,8 @@ class MinerSupervisor:
         self.rejected = 0
         self.current_duty = 100 if not settings.duty_enabled else settings.duty_min
         self.status = "mining"
+        self._wallet = settings.wallet
+        self._worker = settings.worker
         self._proc = subprocess.Popen(
             [
                 str(binary),
@@ -168,7 +170,7 @@ class MinerSupervisor:
             return
         if not is_hidden_log_line(line):
             with self._lock:
-                self.log_lines.append(line)
+                self.log_lines.append(self._redact(line))
         match = HASHRATE_RE.search(line)
         if match:
             short, medium, _long, unit = match.groups()
@@ -179,6 +181,13 @@ class MinerSupervisor:
             self.accepted = int(accepted.group(1))
             total = int(accepted.group(2))
             self.rejected = max(0, total - self.accepted)
+
+    def _redact(self, line: str) -> str:
+        redacted = line
+        for secret, label in ((getattr(self, "_wallet", ""), "[wallet]"), (getattr(self, "_worker", ""), "[worker]")):
+            if secret:
+                redacted = redacted.replace(secret, label)
+        return redacted
 
     def _run_duty_cycle(self, settings: Settings) -> None:
         cycle = DutyCycle(settings.duty_enabled, settings.duty_min, settings.duty_max)

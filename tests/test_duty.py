@@ -52,6 +52,18 @@ class HiddenLogTests(unittest.TestCase):
         self.assertTrue(is_hidden_log_line("p"))
         self.assertTrue(is_hidden_log_line("r"))
 
+    def test_wallet_and_worker_are_redacted(self):
+        from easy_monero_miner.supervisor import MinerSupervisor
+
+        supervisor = MinerSupervisor()
+        supervisor._wallet = "48TestWalletAddressForUnitTestsOnlyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+        supervisor._worker = "secret-worker"
+        line = supervisor._redact("login 48TestWalletAddressForUnitTestsOnlyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX secret-worker")
+        self.assertNotIn("48TestWalletAddressForUnitTestsOnlyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", line)
+        self.assertNotIn("secret-worker", line)
+        self.assertIn("[wallet]", line)
+        self.assertIn("[worker]", line)
+
     def test_useful_lines_stay_visible(self):
         self.assertFalse(is_hidden_log_line("net new job from pool.hashvault.sh:443 diff 72000 algo rx/0"))
         self.assertFalse(is_hidden_log_line("cpu accepted (1/1) diff 72000"))

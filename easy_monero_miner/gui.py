@@ -8,7 +8,7 @@ from tkinter import messagebox, ttk
 from . import __version__
 from .limits import DUTY_MAX_PERCENT, DUTY_MIN_PERCENT, logical_cpu_count, max_threads
 from .network_policy import NETWORK_POLICY_TEXT
-from .paths import find_xmrig
+from .paths import find_xmrig, privileged_boost
 from .settings import Settings, load_settings, save_settings
 from .supervisor import MinerSupervisor
 
@@ -51,9 +51,10 @@ class MinerApp:
     def _cpu_label(self) -> str:
         if self.thread_cap < 1:
             return f"Logical CPUs: {self.cpu_count}. Mining needs at least 2."
+        boost = " Sudo boost: MSR writes and huge pages enabled." if privileged_boost() else ""
         return (
             f"Logical CPUs: {self.cpu_count}. "
-            f"Hard cap: {self.thread_cap} thread(s) (half of nproc)."
+            f"Hard cap: {self.thread_cap} thread(s) (half of nproc).{boost}"
         )
 
     def _build(self) -> None:

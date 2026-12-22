@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from easy_monero_miner.settings import Settings
 from easy_monero_miner.xmrig_config import assert_single_pool_config, build_xmrig_config, write_xmrig_config
@@ -31,6 +32,16 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config["http"]["port"], 0)
         self.assertEqual(config["donate-level"], 0)
         self.assertFalse(config["pools"][0]["daemon"])
+        self.assertTrue(config["cpu"]["huge-pages"])
+        self.assertFalse(config["randomx"]["wrmsr"])
+        self.assertFalse(config["randomx"]["rdmsr"])
+
+    def test_sudo_launch_enables_msr_writes(self):
+        with mock.patch("easy_monero_miner.xmrig_config.privileged_boost", return_value=True):
+            config = build_xmrig_config(self._settings())
+        self.assertTrue(config["cpu"]["huge-pages"])
+        self.assertTrue(config["randomx"]["wrmsr"])
+        self.assertTrue(config["randomx"]["rdmsr"])
 
     def test_rejects_xmrig_donation_pool(self):
         with self.assertRaises(ValueError):

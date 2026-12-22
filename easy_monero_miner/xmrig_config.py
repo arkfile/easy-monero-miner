@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .paths import own_config_file, prepare_config_dir, privileged_boost, xmrig_config_path
 from .settings import Settings
 
 
@@ -22,6 +23,7 @@ def pool_endpoint(settings: Settings) -> tuple[str, bool]:
 def build_xmrig_config(settings: Settings, *, randomx_mode: str = "auto") -> dict:
     settings.validate()
     url, tls = pool_endpoint(settings)
+    boost = privileged_boost()
     return {
         "autosave": False,
         "background": False,
@@ -62,8 +64,8 @@ def build_xmrig_config(settings: Settings, *, randomx_mode: str = "auto") -> dic
             "mode": randomx_mode,
             "1gb-pages": False,
             "numa": True,
-            "rdmsr": False,
-            "wrmsr": False,
+            "rdmsr": boost,
+            "wrmsr": boost,
         },
         "opencl": {"enabled": False},
         "cuda": {"enabled": False},
@@ -88,8 +90,13 @@ def build_xmrig_config(settings: Settings, *, randomx_mode: str = "auto") -> dic
 
 
 def write_xmrig_config(settings: Settings, path: Path, *, randomx_mode: str = "auto") -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    if path == xmrig_config_path():
+        prepare_config_dir()
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(build_xmrig_config(settings, randomx_mode=randomx_mode), indent=2) + "\n", encoding="utf-8")
+    if path == xmrig_config_path():
+        own_config_file(path)
     return path
 
 

@@ -15,5 +15,6 @@ Modified by Arkfile on 2026-12-21.
 - Replaced sample wallet addresses that used the developer donation wallet.
 - Removed the Windows `bin/WinRing0` driver blob. This project builds a Linux CPU miner.
 - Disabled config autosave and watch in the sample/default configs.
+- Replaced the `__DATE__` build stamp with a fixed `APP_BUILD_DATE` when the deterministic build defines it.
 
 The patched miner is still licensed under GPL-3.0-or-later. Original XMRig copyright notices are retained.

@@ -1,7 +1,11 @@
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 import unittest
+from pathlib import Path
 
 from easy_monero_miner.paths import find_xmrig
 from easy_monero_miner.settings import Settings
@@ -124,6 +128,33 @@ class NetworkIsolationTests(unittest.TestCase):
             time.sleep(0.25)
 
         self.assertGreaterEqual(self.pool.connections, 1)
+
+    def test_miner_cannot_reach_beyond_loopback_namespace(self):
+        if os.environ.get("EMM_NETNS") != "1":
+            probe = subprocess.run(
+                ["unshare", "-rn", "true"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            if probe.returncode != 0:
+                self.skipTest("user network namespaces are unavailable")
+            rerun = subprocess.run(
+                [
+                    "unshare", "-rn", "bash", "-lc",
+                    "ip link set lo up && EMM_NETNS=1 "
+                    + sys.executable
+                    + " -m unittest tests.test_network_isolation.NetworkIsolationTests.test_miner_cannot_reach_beyond_loopback_namespace",
+                ],
+                cwd=str(Path(__file__).resolve().parent.parent),
+                check=False,
+            )
+            self.assertEqual(rerun.returncode, 0)
+            return
+
+        with self.assertRaises(OSError):
+            socket.create_connection(("1.1.1.1", 443), timeout=1)
+        self.test_miner_talks_only_to_user_pool_and_does_not_listen()
 
 
 if __name__ == "__main__":

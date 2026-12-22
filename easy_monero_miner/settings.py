@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from .limits import max_threads, validate_duty_range, validate_threads
 from .network_policy import FORBIDDEN_HOST_MARKERS
-from .paths import user_config_path
+from .paths import own_config_file, prepare_config_dir, user_config_path
 
 
 @dataclass
@@ -81,6 +81,11 @@ def load_settings(path: Path | None = None) -> Settings:
 
 def save_settings(settings: Settings, path: Path | None = None) -> Path:
     target = path or user_config_path()
-    target.parent.mkdir(parents=True, exist_ok=True)
+    if path is None:
+        prepare_config_dir()
+    else:
+        target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(asdict(settings), indent=2) + "\n", encoding="utf-8")
+    if path is None:
+        own_config_file(target)
     return target
